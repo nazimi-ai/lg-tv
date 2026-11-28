@@ -4,8 +4,7 @@ import json
 import os
 from pathlib import Path
 
-from bscpylgtv import WebOsClient
-from tv_capture import new_run, pinned_context, read_pin, screenshot
+from tv_capture import connect_tv, new_run, read_pin, screenshot
 
 FILES = ("system.json", "software.json", "apps.json", "inputs.json", "home-settings.json", "screen.jpg")
 
@@ -62,11 +61,7 @@ async def main():
     pin = read_pin()
 
     async def connect():
-        tv = await WebOsClient.create(host, key_file_path="work/tv-pairing.sqlite", states=[],
-                                      timeout_connect=6, connect_retry_attempts=1)
-        tv._ssl_context = pinned_context(pin)
-        await asyncio.wait_for(tv.connect(), 85)
-        return tv
+        return await connect_tv(host, pin)
 
     return await capture(Path("outputs/tv-baseline"), connect, lambda tv: screenshot(tv, host, pin))
 

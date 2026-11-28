@@ -1,14 +1,18 @@
+import asyncio
+import io
 import os
-import asyncio, ssl, urllib.request, os
 from pathlib import Path
-import io, sys
-sys.path.append("/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/site-packages")
-from PIL import Image,ImageDraw
-from bscpylgtv import WebOsClient
+
+from PIL import Image, ImageDraw
+
+from tv_capture import connect_tv, read_pin, screenshot
+
+
 async def main():
  os.umask(0o077)
- tv=await WebOsClient.create(os.environ.get("TV_WIFI", "LGwebOSTV.local"),key_file_path='work/tv-pairing.sqlite',states=[])
- await tv.connect()
+ host = os.environ.get("TV_WIFI", "LGwebOSTV.local")
+ pin = read_pin()
+ tv = await connect_tv(host, pin)
  dest=Path('outputs/tv-baseline')
  while True:
   cmd=input('remote> ').strip()
@@ -17,10 +21,7 @@ async def main():
   elif cmd in ['UP','DOWN','LEFT','RIGHT','ENTER','BACK','HOME']: await tv.button(cmd)
   elif cmd!='capture': continue
   await asyncio.sleep(1.1)
-  result=await tv.take_screenshot()
-  opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPSHandler(context=ssl._create_unverified_context()))
-  with opener.open(result['imageUri'],timeout=5) as r: data=r.read()
-  assert data.startswith(b'\xff\xd8')
+  data = await screenshot(tv, host, pin)
   p=dest/f'{len(list(dest.glob("*.jpg")))+1:02d}-{cmd.lower()}.jpg'
   im=Image.open(io.BytesIO(data))
   if cmd!='dock':

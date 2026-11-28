@@ -18,6 +18,32 @@ def jpeg():
     return out.getvalue()
 
 
+class ConnectionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_wired_client_uses_enrolled_peer_before_registration(self):
+        tv = AsyncMock()
+        tv.storage.get_key.return_value = "test-only"
+        context = object()
+
+        async def register():
+            self.assertIs(tv._ssl_context, context)
+            self.assertEqual(tv.client_key, "test-only")
+
+        tv.connect.side_effect = register
+        with patch.dict(tv_capture.os.environ, {"TV_WIFI": "wifi"}), \
+             patch.object(tv_capture, "pinned_context", return_value=context) as pin, \
+             patch.object(tv_capture.WebOsClient, "create", return_value=tv):
+            self.assertIs(await tv_capture.connect_tv("wired", "enrolled"), tv)
+        pin.assert_called_once_with("enrolled")
+        tv.storage.get_key.assert_awaited_once_with("wifi")
+        tv.connect.assert_awaited_once()
+
+    async def test_invalid_pin_never_opens_a_connection(self):
+        with patch.object(tv_capture.WebOsClient, "create") as create:
+            with self.assertRaises(ValueError):
+                await tv_capture.connect_tv("tv", "invalid")
+        create.assert_not_called()
+
+
 class BackupTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

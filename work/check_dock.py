@@ -6,8 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from bscpylgtv import WebOsClient
-from tv_capture import new_run, pinned_context, read_pin, screenshot
+from tv_capture import connect_tv, new_run, read_pin, screenshot
 
 DOCK = "local.ridgeline.dock"
 
@@ -63,13 +62,9 @@ async def main():
     ids = favorites(Path("outputs/Ridgeline/favorites.js"))
     host = os.environ.get("TV_WIRED", "LGwebOSTV.local")
     pin = read_pin()
-    old = await WebOsClient.create(os.environ.get("TV_WIFI", "LGwebOSTV.local"),
-                                   key_file_path="work/tv-pairing.sqlite", states=[])
-    tv = await WebOsClient.create(host, client_key=old.client_key, storage=old.storage, states=[])
-    tv._ssl_context = pinned_context(pin)
     dest = new_run(Path("outputs/dock-verification"))
     print("Dock verification:", dest, flush=True)
-    await asyncio.wait_for(tv.connect(), 15)
+    tv = await connect_tv(host, pin, timeout=15)
     try:
         async def snap(name):
             data = await asyncio.wait_for(screenshot(tv, host, pin), 15)

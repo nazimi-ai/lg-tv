@@ -8,7 +8,10 @@ workspace = Path.cwd()
 dest = Path.home() / "Library/Application Support/Ridgeline Power On"
 dest.mkdir(parents=True, exist_ok=True)
 label = "local.ridgeline.power-on"
-serial = json.loads((workspace / "outputs/tv-baseline/system.json").read_text())["serialNumber"]
+baseline = workspace / "outputs/tv-baseline"
+default = baseline / "latest" if (baseline / "latest").is_dir() else baseline
+baseline = Path(os.environ.get("TV_BASELINE_DIR", default))
+serial = json.loads((baseline / "system.json").read_text())["serialNumber"]
 (dest/"target.json").write_text(json.dumps(dict(serial=serial, wifi=os.environ.get("TV_WIFI", "LGwebOSTV.local"),addresses=[os.environ.get("TV_WIRED", "LGwebOSTV.local"),os.environ.get("TV_WIFI", "LGwebOSTV.local")])))
 shutil.copy2("work/power-on/watch.py",dest/"watch.py")
 shutil.copy2("work/power-on/tv_tls.py",dest/"tv_tls.py")

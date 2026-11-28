@@ -93,7 +93,7 @@ work/tv-client/bin/python work/power-on/tv_tls.py "$tv_ip" work/tv-cert.sha256
 work/tv-client/bin/python work/read_baseline.py
 ```
 
-Accept the TV’s on-screen pairing request. Check that `outputs/tv-baseline/system.json` identifies your TV and that the capture completed. The baseline contains inventory and settings data available through the remote API. Keep it private.
+Accept the TV’s on-screen pairing request. Each invocation prints a fresh directory under `outputs/tv-baseline/`. Check its `manifest.json`, TV identity in `system.json`, and actual screenshot in `screen.jpg`. Failed reads are recorded per file and cause a nonzero exit. Only a fully successful capture updates `outputs/tv-baseline/latest`. A TV may deny the home-settings request while the other files succeed. If you have inspected a partial run and need its system or app inventory for setup, set `TV_BASELINE_DIR` to that specific run. Older flat baseline directories remain readable. The baseline contains inventory and settings data available through the remote API. Keep it private.
 
 ```sh
 work/tv-client/bin/python work/power-on/install.py
@@ -103,6 +103,12 @@ launchctl print "gui/$(id -u)/local.ridgeline.power-on"
 The watcher checks the saved certificate on the authentication connection before sending its pairing key. A changed certificate requires deliberate re-enrollment from a trusted network. This pin applies to the power-on watcher. It opens Ridgeline only after observing standby followed by active power. If the Mac misses standby, reconnecting alone leaves the TV alone.
 
 Run the installer once. It copies the watcher, runtime, and private pairing into your user Library. To verify, put the TV in standby, turn it on, and check that Ridgeline opens. The service writes its result to `~/Library/Application Support/Ridgeline Power On/service.log`. To disable it, run [disable-ridgeline-power-on.command](outputs/disable-ridgeline-power-on.command).
+
+## Verify the dock
+
+From the repository root, run `work/tv-client/bin/python work/check_dock.py` with the paired TV on and the CLI device configured. It opens apps on the TV, checks each foreground ID against the order in `favorites.js`, saves screenshots in a fresh run directory, and exits with an error on a mismatch. It attempts to return to Ridgeline afterward.
+
+For an offline check of the backup and dock scripts, run `work/tv-client/bin/python -m unittest discover -s work -p test_capture_and_dock.py`. This uses simulated TV responses and requires Node.js for loading the favorites list.
 
 ## Troubleshooting and project files
 

@@ -102,7 +102,7 @@ launchctl print "gui/$(id -u)/local.ridgeline.power-on"
 
 The watcher checks the saved certificate on the authentication connection before sending its pairing key. A changed certificate requires deliberate re-enrollment from a trusted network. The remote, timer, backup, artwork, and verification tools use the same enrolled certificate for remote-control connections and TV image downloads. It opens Ridgeline only after observing standby followed by active power. Power notifications trigger wake handling immediately. After 60 seconds without an update, the watcher checks the current power state once. Each observed wake can trigger one launch request. If you switch apps or the acknowledgement gets lost, the watcher waits for the next standby. During an outage it spaces retry rounds from 3 to 15 seconds apart. A verified connection resets the delay.
 
-Run the installer once. It copies the watcher, runtime, and private pairing into your user Library. To verify, put the TV in standby, turn it on, and check that Ridgeline opens. The service writes its result to `~/Library/Application Support/Ridgeline Power On/service.log`. To disable it, run [disable-ridgeline-power-on.command](outputs/disable-ridgeline-power-on.command).
+Run the installer to install, update, or re-enable the service after disabling it. It stages the watcher, runtime, and private pairing in your user Library, preserves wake history and logs, and checks that macOS reports the service running. To verify, put the TV in standby, turn it on, and check that Ridgeline opens. The service writes its result to `~/Library/Application Support/Ridgeline Power On/service.log`. To disable it, run [disable-ridgeline-power-on.command](outputs/disable-ridgeline-power-on.command).
 
 ## Verify the dock
 

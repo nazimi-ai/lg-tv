@@ -4,9 +4,9 @@
 | --- | --- |
 | ![LG Home with featured content, channel recommendations, and an app row](docs/images/lg-home.jpg) | ![Ridgeline on an LG TV, with nine app tiles beneath a layered mountain landscape](docs/images/ridgeline-dock.png) |
 
-Ridgeline is a lightweight TV app with a favorites dock and rotating mountain landscapes. It bundles its artwork and wallpapers locally. Use the remote’s left and right buttons to select a tile and press **OK** to launch it. The mountain-and-arrow button advances the wallpaper, which also changes automatically every two minutes.
+Ridgeline is a lightweight TV app with a favorites dock and rotating mountain landscapes. The TV runs HTML, CSS, and JavaScript. It loads the app logos from the package and draws the mountains on a canvas. Use the remote’s left and right buttons to select a tile and press **OK** to launch it. The mountain-and-arrow button advances the wallpaper, which also changes automatically every two minutes while Ridgeline is visible.
 
-Tested on an **LG OLED65G1PUA** running **webOS 6.5.3-47**. The dock includes Netflix, HBO Max, Apple TV, Prime Video, Hulu, Disney+, YouTube, Live TV, and LG Channels. Each shortcut opens an app already installed on the TV. The LG Home button still opens LG Home.
+Tested on an **LG OLED65G1PUA** running **webOS 6.5.3-47**. The dock includes Netflix, HBO Max, Apple TV, Prime Video, Hulu, Disney+, YouTube, Live TV, and LG Channels. Each shortcut opens an app already installed on the TV. The Home button opens LG Home.
 
 ## 1. Create or activate an LG Developer account
 
@@ -26,7 +26,7 @@ LG’s guide shows the [installation, reboot, and Key Server screens](https://we
 
 ## 3. Pair the development computer
 
-Install Node.js and npm on the computer. Run these commands from the repository root. Use the same terminal for the remaining installation steps.
+Install Node.js and npm on the computer. From the repository root, run the commands below in a POSIX-compatible shell such as zsh or bash. Use the same terminal for the remaining installation steps.
 
 ```sh
 npm install --prefix work/sdk
@@ -57,58 +57,73 @@ Check that the reported model is your TV before installing. The CLI keeps the pa
 
 ```sh
 ares-package --no-minify -o outputs outputs/Ridgeline
-ares-install --device ridgeline-g1 outputs/local.ridgeline.dock_1.0.4_all.ipk
+package_name=$(node -p 'const app = require("./outputs/Ridgeline/appinfo.json"); app.id + "_" + app.version + "_all.ipk"')
+ares-install --device ridgeline-g1 "outputs/$package_name"
 ares-launch --device ridgeline-g1 local.ridgeline.dock
 ```
 
-The filename above is for version 1.0.4. When building another version, use the filename printed by the packager. The new Ridgeline tile also appears in the LG app list.
+The install command uses the package version from the app manifest. The packager can warn that the manifest omits `requiredACG` and still produce the developer-install package. Check for the generated IPK and the packager’s success message. Once installed, Ridgeline also appears in the LG app list.
 
 To customize the dock, edit [favorites.js](outputs/Ridgeline/favorites.js) and put the corresponding artwork in [icons](outputs/Ridgeline/icons) as `<app-id>.png`. Use launch IDs from the target TV. Increment the version in [appinfo.json](outputs/Ridgeline/appinfo.json), package again, and install the new package over the existing one.
 
 ## Keep Ridgeline installed
 
-Open **Developer Mode** and check **Remain Session**. The G1 used for this project showed approximately 999 hours after activation, about 41 days. While the TV has internet access and the timer is still active, select **Extend Session Time** and verify the displayed time. A weekly check leaves room for a missed renewal.
-
-If the session expires and the TV reboots, LG disables Developer Mode and removes developer-installed apps. To recover, sign in to Developer Mode, enable it again, pair the computer if needed, and reinstall the saved package. The owner’s scheduled renewal runs separately from this repository. [LG session lifecycle](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app)
+On the TV, open **Developer Mode** and check **Remain Session**. Before the timer reaches zero, connect the TV to the internet, select **Extend**, and confirm the displayed time increases. If the timer expires and the TV reboots, LG disables Developer Mode and removes developer-installed apps. Enable Developer Mode again, pair the computer if needed, and reinstall Ridgeline. [LG session lifecycle](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app)
 
 ## Open Ridgeline from the remote or at power-on
 
-**TV-only shortcut.** With Ridgeline open, hold an unused number from **1–8** on the LG Magic Remote and confirm the Quick Access assignment. Hold that number to return to Ridgeline. Hold **0** to edit shortcuts.
+**TV-only shortcut.** With Ridgeline open, hold an unused number from **1–8** on the LG Magic Remote and confirm the Quick Access assignment. Hold that number to return to Ridgeline. Hold **0** to edit shortcuts. [LG Magic Remote guide](https://www.lg.com/uk/lg-experience/lg-lab/magic-remote-user-guide1/)
 
-**Automatic launch with a Mac.** The stock G1 offers LG Home or Recent Input at startup. The optional [power-on watcher](work/power-on/watch.py) runs as a macOS login service, detects the TV waking, and launches Ridgeline over the local network. The Mac must be awake, logged in, and on that network. Codex can be closed. [LG startup settings](https://www.lg.com/au/support/product-support/troubleshoot/help-library/cs-CT52001891-20153529296644OLT/)
+**Automatic launch with a Mac.** The optional Python watcher runs under your macOS login. It must observe standby followed by active power to launch Ridgeline. Keep the Mac awake, logged in, and on the TV’s network for both events. [Power-on watcher](work/power-on/watch.py)
 
-### Optional macOS watcher setup
+### Set up remote pairing and capture a baseline
 
-The watcher uses a separate LG remote-control pairing. Have the TV on and the remote handy to approve the connection. From the repo root, set the addresses to those shown on your TV. For a single network connection, use the same address for both.
+The Mac watcher and the on-TV dock check use a separate remote-control pairing. Install Python 3.11 and run the following from the repository root. On your trusted home network, enter the active IP shown on the TV. The baseline uses `TV_WIFI` even if that address is wired. If the TV has a second reachable wired address, set `TV_WIRED` to it.
 
 ```sh
-export TV_WIFI="LGwebOSTV.local"
-export TV_WIRED="LGwebOSTV.local"
+printf "Active IP shown on the TV: "
+read -r TV_WIFI
+export TV_WIFI
+export TV_WIRED="$TV_WIFI"
 python3.11 -m venv work/tv-client
 work/tv-client/bin/pip install 'bscpylgtv==0.5.5' Pillow
-# On a trusted home LAN, use the current IP shown on the physical TV.
-printf "TV IP address: "
-read -r tv_ip
-work/tv-client/bin/python work/power-on/tv_tls.py "$tv_ip" work/tv-cert.sha256
+work/tv-client/bin/python work/power-on/tv_tls.py "$TV_WIFI" work/tv-cert.sha256
 work/tv-client/bin/python work/read_baseline.py
 ```
 
-Accept the TV’s on-screen pairing request. Each invocation prints a fresh directory under `outputs/tv-baseline/`. Check its `manifest.json`, TV identity in `system.json`, and actual screenshot in `screen.jpg`. Failed reads are recorded per file and cause a nonzero exit. Missing inventories, entries without IDs, and incomplete settings are recorded as failures. Empty inventory lists are valid. Only a fully successful capture updates `outputs/tv-baseline/latest`. A TV may deny the home-settings request while the other files succeed. If you have inspected a partial run and need its system or app inventory for setup, set `TV_BASELINE_DIR` to that specific run. Older flat baseline directories remain readable. The baseline contains inventory and settings data available through the remote API. Keep it private.
+Approve the remote pairing on the TV when prompted. The capture prints its private directory under `outputs/tv-baseline/`. Check `manifest.json` for each file’s status, `system.json` for the TV identity, and `screen.jpg` for the captured screen. A complete run updates `outputs/tv-baseline/latest`. A missing inventory or incomplete settings response marks the run partial and leaves the last complete capture available. An empty inventory list is valid.
+
+### Install the optional macOS watcher
+
+The installer reads the TV serial number from the baseline. If the TV denied a settings request, inspect the partial run’s `system.json` and export `TV_BASELINE_DIR` with that run’s directory before installing. Keep the same `TV_WIFI` value you used for pairing.
 
 ```sh
 work/tv-client/bin/python work/power-on/install.py
 launchctl print "gui/$(id -u)/local.ridgeline.power-on"
 ```
 
-The watcher checks the saved certificate on the authentication connection before sending its pairing key. A changed certificate requires deliberate re-enrollment from a trusted network. The remote, timer, backup, artwork, and verification tools use the same enrolled certificate for remote-control connections and TV image downloads. It opens Ridgeline only after observing standby followed by active power. Power notifications trigger wake handling immediately. After 60 seconds without an update, the watcher checks the current power state once. Each observed wake can trigger one launch request. If you switch apps or the acknowledgement gets lost, the watcher waits for the next standby. During an outage it spaces retry rounds from 3 to 15 seconds apart. A verified connection resets the delay.
+The watcher verifies the enrolled TV certificate before sending the pairing key and checks the TV serial number before monitoring power. Power notifications trigger wake handling. After 60 seconds without an update, it queries the power state. It sends at most one launch request per observed wake, including when the acknowledgement is lost. During an outage it waits 3 to 15 seconds between retry rounds. A verified connection resets the delay.
 
 Run the installer to install, update, or re-enable the service after disabling it. It stages the watcher, runtime, and private pairing in your user Library, preserves wake history and logs, and checks that macOS reports the service running. To verify, put the TV in standby, turn it on, and check that Ridgeline opens. The service writes its result to `~/Library/Application Support/Ridgeline Power On/service.log`. To disable it, run [disable-ridgeline-power-on.command](outputs/disable-ridgeline-power-on.command).
 
 ## Verify the dock
 
-From the repository root, run `work/tv-client/bin/python work/check_dock.py` with the paired TV on and the CLI device configured. It compares the sky before and after pressing **Next landscape**, confirms Ridgeline kept focus, opens each app, checks its foreground ID against the order in `favorites.js`, saves screenshots in a fresh run directory, and exits with an error on a mismatch. It attempts to return to Ridgeline afterward.
+With Ridgeline installed and the TV on, complete the CLI and remote pairing steps above. Confirm that the CLI device `ridgeline-g1` and `TV_WIRED` point to the same TV. Run this command from the repository root.
 
-For an offline check of the backup and dock scripts, run `work/tv-client/bin/python -m unittest discover -s work -p test_capture_and_dock.py`. This uses simulated TV responses and requires Node.js for loading the favorites list.
+```sh
+work/tv-client/bin/python work/check_dock.py
+```
+
+This check takes control of the screen. It verifies that **Next landscape** changes the sky while Ridgeline stays open, then launches each favorite and checks its foreground app ID. Screenshots go into a new directory under `outputs/dock-verification/`. The check exits with an error on a mismatch and attempts to reopen Ridgeline afterward.
+
+### Run the tests without a TV
+
+With the Python environment above and Node.js available, run the backup and dock tests. On macOS, also run the watcher and installer tests. The watcher tests use OpenSSL and a temporary local connection. The installer tests simulate the macOS service manager.
+
+```sh
+work/tv-client/bin/python -m unittest discover -s work -p test_capture_and_dock.py
+work/tv-client/bin/python -m unittest discover -s work/power-on
+```
 
 ## Troubleshooting and project files
 
@@ -120,6 +135,4 @@ For an offline check of the backup and dock scripts, run `work/tv-client/bin/pyt
 | A tile opens the wrong app or fails | Check that the app is installed on this TV and confirm its launch ID. IDs can vary by app version or region. |
 | The dock disappeared after a reboot | Check the Developer Mode session and follow the recovery steps above. |
 
-[App source](outputs/Ridgeline) includes the dock, navigation, wallpapers, and local icons. [Device tools](work) include baseline capture, artwork retrieval, timer checks, and on-TV verification scripts. Several scripts capture earlier revisions of the dock and change the foreground app when run. Review their target and expected layout before running them.
-
-[Guided restore](outputs/restore.py) walks through the recorded TV settings in reverse order. It expects the owner's original before-images in a private local backup. Installing Ridgeline alone does not apply those TV settings. Screenshots, account credentials, pairing databases, and keys are excluded from the repository.
+The guided restore walks through the settings listed in the TV’s change journal. It requires the corresponding before-images at the paths in that journal. Keep personal captures, pairing databases, and keys private. [Guided restore](outputs/restore.py) · [Change journal](outputs/changes.json)

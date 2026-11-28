@@ -12,9 +12,11 @@ import read_baseline
 import tv_capture
 
 
-def jpeg():
+def jpeg(sky="black", dock="black"):
     out = io.BytesIO()
-    Image.new("RGB", (8, 8)).save(out, "JPEG")
+    frame = Image.new("RGB", (96, 64), sky)
+    frame.paste(dock, (0, 48, 96, 64))
+    frame.save(out, "JPEG")
     return out.getvalue()
 
 
@@ -136,25 +138,36 @@ class BackupTests(unittest.IsolatedAsyncioTestCase):
 
 
 class DockTests(unittest.IsolatedAsyncioTestCase):
-    async def exercise(self, expected, installed):
+    async def exercise(self, expected, installed, change_sky=True, landscape_app=None):
         tv = AsyncMock()
         tv.foreground = check_dock.DOCK
+        sky = "#416580"
+
+        async def snap(name):
+            return jpeg(sky, dock="white" if tv.focus == len(installed) else "black")
+
         async def reset():
             tv.focus = 0
             tv.foreground = check_dock.DOCK
 
         async def press(key):
+            nonlocal sky
             if key == "RIGHT":
                 tv.focus += 1
             elif key == "LEFT":
                 tv.focus = len(installed)
             elif tv.focus < len(installed):
                 tv.foreground = installed[tv.focus]
+            else:
+                if change_sky:
+                    sky = "#31475e"
+                if landscape_app:
+                    tv.foreground = landscape_app
 
         tv.button.side_effect = press
         tv.get_current_app.side_effect = lambda: tv.foreground
         try:
-            await check_dock.verify(tv, expected, reset, AsyncMock(), timeout=0, delay=AsyncMock())
+            await check_dock.verify(tv, expected, reset, snap, timeout=0, delay=AsyncMock())
         finally:
             tv.launch_app.assert_awaited_with(check_dock.DOCK)
 
@@ -168,6 +181,14 @@ class DockTests(unittest.IsolatedAsyncioTestCase):
             source = Path(temp) / "favorites.js"
             source.write_text('const favorites = [{id:"second"},{id:"new.app"},{id:"first"}];')
             await self.exercise(check_dock.favorites(source), ["second", "new.app", "first"])
+
+    async def test_focus_change_alone_cannot_pass_landscape_check(self):
+        with self.assertRaisesRegex(RuntimeError, "did not change the sky"):
+            await self.exercise(["netflix"], ["netflix"], change_sky=False)
+
+    async def test_landscape_cannot_pass_by_opening_another_app(self):
+        with self.assertRaisesRegex(RuntimeError, "left Ridgeline"):
+            await self.exercise(["netflix"], ["netflix"], landscape_app="netflix")
 
     async def test_wrong_app_is_a_failure(self):
         with self.assertRaisesRegex(RuntimeError, "expected livetv, foreground was 'hulu'"):

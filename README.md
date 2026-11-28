@@ -106,7 +106,7 @@ Run the installer to install, update, or re-enable the service after disabling i
 
 ## Verify the dock
 
-From the repository root, run `work/tv-client/bin/python work/check_dock.py` with the paired TV on and the CLI device configured. It opens apps on the TV, checks each foreground ID against the order in `favorites.js`, saves screenshots in a fresh run directory, and exits with an error on a mismatch. It attempts to return to Ridgeline afterward.
+From the repository root, run `work/tv-client/bin/python work/check_dock.py` with the paired TV on and the CLI device configured. It compares the sky before and after pressing **Next landscape**, confirms Ridgeline kept focus, opens each app, checks its foreground ID against the order in `favorites.js`, saves screenshots in a fresh run directory, and exits with an error on a mismatch. It attempts to return to Ridgeline afterward.
 
 For an offline check of the backup and dock scripts, run `work/tv-client/bin/python -m unittest discover -s work -p test_capture_and_dock.py`. This uses simulated TV responses and requires Node.js for loading the favorites list.
 

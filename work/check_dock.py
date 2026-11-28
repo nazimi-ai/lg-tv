@@ -1,10 +1,13 @@
 """Exercise the installed dock with the remote and compare actual foreground app IDs."""
 import asyncio
+import io
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+
+from PIL import Image, ImageChops, ImageStat
 
 from tv_capture import connect_tv, new_run, read_pin, screenshot
 
@@ -32,15 +35,30 @@ async def wait_for_app(tv, expected, timeout):
         await asyncio.sleep(.5)
 
 
+def verify_landscape(before, after):
+    with Image.open(io.BytesIO(before)) as first, Image.open(io.BytesIO(after)) as second:
+        if first.size != second.size:
+            raise RuntimeError("Screenshot dimensions changed during the landscape check")
+        width, height = first.size
+        sky = (width // 4, height // 16, 3 * width // 4, height // 4)
+        difference = ImageChops.difference(first.crop(sky).convert("RGB"), second.crop(sky).convert("RGB"))
+        # A palette change affects the whole sky. Ignore JPEG noise and small overlays.
+        if max(ImageStat.Stat(difference).median) < 8:
+            raise RuntimeError("Next landscape did not change the sky")
+
+
 async def verify(tv, ids, reset, snap, timeout=25, delay=asyncio.sleep):
     try:
         await reset()
-        await snap("dock")
+        before = await snap("dock")
         await tv.button("LEFT")
         await delay(.6)
         await tv.button("ENTER")
         await delay(.7)
-        await snap("next-landscape")
+        after = await snap("next-landscape")
+        if await asyncio.wait_for(tv.get_current_app(), 5) != DOCK:
+            raise RuntimeError("Next landscape left Ridgeline")
+        verify_landscape(before, after)
         for index, expected in enumerate(ids):
             await reset()
             for _ in range(index):
@@ -69,6 +87,7 @@ async def main():
         async def snap(name):
             data = await asyncio.wait_for(screenshot(tv, host, pin), 15)
             (dest / (name + ".jpg")).write_bytes(data)
+            return data
 
         cli_env = os.environ.copy()
         local_state = Path("work/cli-state")

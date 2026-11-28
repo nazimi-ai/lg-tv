@@ -3,6 +3,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from check_dock import verify_landscape
 from tv_capture import connect_tv, read_pin, screenshot
 
 
@@ -16,6 +17,7 @@ async def main():
  async def snap(name):
   data = await screenshot(tv, host, pin)
   (dest/(name+'.jpg')).write_bytes(data)
+  return data
  try:
   dock='local.ridgeline.dock'
   await tv.launch_app(dock)
@@ -24,12 +26,15 @@ async def main():
    await asyncio.sleep(.5)
   print('Initial foreground:',await tv.get_current_app(),flush=True)
   assert await tv.get_current_app()==dock
-  await snap('dock')
+  before = await snap('dock')
   await tv.button('LEFT')
   await asyncio.sleep(.5)
   await tv.button('ENTER')
   await asyncio.sleep(.7)
-  await snap('next-landscape')
+  after = await snap('next-landscape')
+  if await tv.get_current_app() != dock:
+   raise RuntimeError('Next landscape left Ridgeline')
+  verify_landscape(before, after)
   for i,app in enumerate(['netflix','com.wbd.stream','com.apple.appletv','amazon','com.webos.app.livetv','com.webos.app.lgchannels']):
    if app!='com.webos.app.livetv': continue
    # Reopen as a fresh instance for predictable initial focus.

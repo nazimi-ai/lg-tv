@@ -2,6 +2,7 @@ import asyncio
 import os
 from pathlib import Path
 
+from check_dock import verify_landscape
 from tv_capture import connect_tv, read_pin, screenshot
 
 
@@ -15,6 +16,7 @@ async def main():
  async def snap(name):
   data = await screenshot(tv, host, pin)
   (dest/(name+'.jpg')).write_bytes(data)
+  return data
  try:
   dock='local.ridgeline.dock'
   await tv.launch_app(dock)
@@ -26,10 +28,12 @@ async def main():
   await asyncio.sleep(3)
   await tv.button('LEFT')
   await asyncio.sleep(.7)
-  await snap('landscape-icon-focused')
+  before = await snap('landscape-icon-focused')
   await tv.button('ENTER')
   await asyncio.sleep(.7)
-  assert await tv.get_current_app()==dock
-  await snap('landscape-icon-activated')
+  after = await snap('landscape-icon-activated')
+  if await tv.get_current_app() != dock:
+   raise RuntimeError('Next landscape left Ridgeline')
+  verify_landscape(before, after)
  finally: await tv.disconnect()
 asyncio.run(main())

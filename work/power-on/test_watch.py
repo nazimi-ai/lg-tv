@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from websockets.asyncio.server import serve
 
@@ -29,6 +29,8 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
         tls.load_cert_chain(cert, key)
         self.messages = []
         self.launches = 0
+        self.after_launch = watch.DOCK
+        self.drop_launch_reply = False
         self.initial = "Active"
         self.foreground = "com.webos.app.hdmi1"
         self.poll = asyncio.Event()
@@ -72,8 +74,11 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
             elif uri.endswith("getForegroundAppInfo"):
                 payload["appId"] = self.foreground
             elif uri.endswith("/launch"):
-                self.foreground = msg["payload"]["id"]
+                self.foreground = self.after_launch
                 self.launches += 1
+                if self.drop_launch_reply:
+                    await ws.close()
+                    return
             await ws.send(json.dumps({"id": msg["id"], "type": kind, "payload": payload}))
             if msg["type"] == "subscribe":
                 self.subscribed.set()
@@ -109,6 +114,35 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.launches, 1)
         self.assertIsNone(watch.state["pending"])
 
+    async def test_user_switch_after_launch_survives_reconnect(self):
+        watch.state["pending"] = "standby"
+        self.after_launch = "netflix"
+        await self.run_until_polled()
+        self.assertIsNone(watch.load_state()["pending"])
+        self.assertIn("launch_accepted_at", watch.load_state())
+        self.assertNotIn("launched_at", watch.state)
+        await self.run_until_polled()
+        self.assertEqual(self.launches, 1)
+        self.assertEqual(self.foreground, "netflix")
+        self.initial = "Suspend"
+        self.after_launch = watch.DOCK
+        await self.run_until_polled()
+        self.assertEqual(self.launches, 2)
+        self.assertIn("launched_at", watch.state)
+
+    async def test_lost_launch_reply_does_not_replay_on_reconnect(self):
+        watch.state["pending"] = "standby"
+        self.drop_launch_reply = True
+        with self.assertRaises(asyncio.CancelledError):
+            await asyncio.wait_for(self.session(self.pin), 5)
+        self.assertIsNone(watch.load_state()["pending"])
+        self.assertNotIn("launch_accepted_at", watch.state)
+        self.foreground = "netflix"
+        self.drop_launch_reply = False
+        await self.run_until_polled()
+        self.assertEqual(self.launches, 1)
+        self.assertEqual(self.foreground, "netflix")
+
     async def test_notifications_launch_without_polling_and_disconnect_promptly(self):
         task = asyncio.create_task(self.session(self.pin))
         try:
@@ -135,3 +169,29 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
     async def test_legacy_pending_marker_is_discarded(self):
         watch.STATE.write_text('{"pending":"reconnected","last_active":0}')
         self.assertIsNone(watch.load_state()["pending"])
+
+
+class RetryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_outages_back_off_and_verified_connection_resets_delay(self):
+        delays, hosts = [], []
+        config = {"serial": "fixture", "addresses": ["LGwebOSTV.local", "192.0.2.1"]}
+        found = [(None, None, None, None, ("192.0.2.1", 3001))]
+
+        async def session(host, key, serial, pin, connected):
+            hosts.append(host)
+            if len(hosts) == 5:
+                connected.set()
+                raise asyncio.CancelledError  # An in-flight TV request was cancelled.
+            raise OSError
+
+        async def sleep(delay):
+            delays.append(delay)
+            if len(delays) == 6:
+                raise StopAsyncIteration
+
+        with patch.object(asyncio.get_running_loop(), "getaddrinfo", AsyncMock(return_value=found)), \
+             patch.object(watch, "session", session), patch.object(asyncio, "sleep", sleep):
+            with self.assertRaises(StopAsyncIteration):
+                await watch.monitor(config, "test", "test")
+        self.assertEqual(delays, [3, 6, 12, 15, 3, 6])
+        self.assertEqual(hosts, ["192.0.2.1"] * 6)

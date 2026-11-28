@@ -1,6 +1,8 @@
 # Ridgeline for LG webOS
 
-![Ridgeline on an LG TV, with nine app tiles beneath a layered mountain landscape](docs/images/ridgeline-dock.png)
+| Before · LG Home | After · Ridgeline |
+| --- | --- |
+| ![LG Home with featured content, channel recommendations, and an app row](docs/images/lg-home.jpg) | ![Ridgeline on an LG TV, with nine app tiles beneath a layered mountain landscape](docs/images/ridgeline-dock.png) |
 
 Ridgeline is a lightweight TV app with a favorites dock and rotating mountain landscapes. It bundles its artwork and wallpapers locally. Use the remote’s left and right buttons to select a tile and press **OK** to launch it. The mountain-and-arrow button advances the wallpaper, which also changes automatically every two minutes.
 

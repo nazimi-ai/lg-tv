@@ -1,0 +1,33 @@
+{
+  "model": "OLED65G1PUA",
+  "changes": [
+    {
+      "setting": "Content Recommendation",
+      "menu": "General \u2192 System \u2192 Additional Settings \u2192 Home Settings",
+      "before_image": "tv-baseline/27-down.jpg",
+      "after_image": "tv-baseline/28-enter.jpg",
+      "original_value": "On"
+    },
+    {
+      "setting": "Screen Saver Promotion",
+      "menu": "General \u2192 System \u2192 Additional Settings",
+      "before_image": "tv-baseline/30-down.jpg",
+      "after_image": "tv-baseline/31-enter.jpg",
+      "original_value": "On"
+    },
+    {
+      "setting": "Limit AD Tracking",
+      "menu": "General \u2192 System \u2192 Additional Settings \u2192 Advertisement",
+      "before_image": "tv-baseline/36-down.jpg",
+      "after_image": "tv-baseline/37-enter.jpg",
+      "original_value": "Off"
+    },
+    {
+      "setting": "Live Plus",
+      "menu": "General \u2192 System \u2192 Additional Settings",
+      "before_image": "tv-baseline/39-down.jpg",
+      "after_image": "tv-baseline/40-enter.jpg",
+      "original_value": "On"
+    }
+  ]
+}

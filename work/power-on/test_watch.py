@@ -32,6 +32,8 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
         self.initial = "Active"
         self.foreground = "com.webos.app.hdmi1"
         self.poll = asyncio.Event()
+        self.subscribed = asyncio.Event()
+        self.poll_count = 0
         self.server = await serve(self.handle, "127.0.0.1", 0, ssl=tls)
         self.addAsyncCleanup(self.stop_server)
         create = watch.WebOsClient.create
@@ -61,9 +63,11 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
             elif uri.endswith("getSystemInfo"):
                 payload["serialNumber"] = "test"
             elif msg["type"] == "subscribe":
+                self.ws, self.subscription = ws, msg["id"]
                 payload.update(subscribed=True, state=self.initial)
             elif uri.endswith("getPowerState"):
                 payload["state"] = "Active"
+                self.poll_count += 1
                 self.poll.set()
             elif uri.endswith("getForegroundAppInfo"):
                 payload["appId"] = self.foreground
@@ -71,6 +75,8 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
                 self.foreground = msg["payload"]["id"]
                 self.launches += 1
             await ws.send(json.dumps({"id": msg["id"], "type": kind, "payload": payload}))
+            if msg["type"] == "subscribe":
+                self.subscribed.set()
 
     def session(self, pin):
         return watch.session("127.0.0.1", "test-only", "test", pin)
@@ -81,6 +87,7 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.messages, [])
 
     async def run_until_polled(self):
+        self.enterContext(patch.object(watch, "HEALTH_CHECK_SECONDS", .15))
         task = asyncio.create_task(self.session(self.pin))
         try:
             await asyncio.wait_for(self.poll.wait(), 5)
@@ -101,6 +108,29 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
         await self.run_until_polled()
         self.assertEqual(self.launches, 1)
         self.assertIsNone(watch.state["pending"])
+
+    async def test_notifications_launch_without_polling_and_disconnect_promptly(self):
+        task = asyncio.create_task(self.session(self.pin))
+        try:
+            await asyncio.wait_for(self.subscribed.wait(), 5)
+            # Exceed the old three-second idle poll interval.
+            await asyncio.sleep(3.2)
+            self.assertEqual(self.poll_count, 0)
+            for power in ("Suspend", "Active", "Active"):
+                await self.ws.send(json.dumps({"type": "response", "id": self.subscription,
+                    "payload": {"returnValue": True, "state": power}}))
+            for _ in range(40):
+                await asyncio.sleep(.1)
+                if "launched_at" in watch.state:
+                    break
+            self.assertIn("launched_at", watch.state)
+            self.assertEqual(self.launches, 1)
+            self.assertEqual(self.poll_count, 0)
+            await self.ws.close()
+            await asyncio.wait_for(task, 3)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     async def test_legacy_pending_marker_is_discarded(self):
         watch.STATE.write_text('{"pending":"reconnected","last_active":0}')

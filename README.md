@@ -100,7 +100,7 @@ work/tv-client/bin/python work/power-on/install.py
 launchctl print "gui/$(id -u)/local.ridgeline.power-on"
 ```
 
-The watcher checks the saved certificate on the authentication connection before sending its pairing key. A changed certificate requires deliberate re-enrollment from a trusted network. This pin applies to the power-on watcher. It opens Ridgeline only after observing standby followed by active power. If the Mac misses standby, reconnecting alone leaves the TV alone.
+The watcher checks the saved certificate on the authentication connection before sending its pairing key. A changed certificate requires deliberate re-enrollment from a trusted network. This pin applies to the power-on watcher. It opens Ridgeline only after observing standby followed by active power. Power notifications trigger wake handling immediately. After 60 seconds without an update, the watcher checks the current power state once. If the Mac misses standby, reconnecting alone leaves the TV alone.
 
 Run the installer once. It copies the watcher, runtime, and private pairing into your user Library. To verify, put the TV in standby, turn it on, and check that Ridgeline opens. The service writes its result to `~/Library/Application Support/Ridgeline Power On/service.log`. To disable it, run [disable-ridgeline-power-on.command](outputs/disable-ridgeline-power-on.command).
 

@@ -13,6 +13,7 @@ from bscpylgtv import WebOsClient
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / "status.json"
 DOCK = "local.ridgeline.dock"
+HEALTH_CHECK_SECONDS = 60
 OFF = {"Power Off", "Suspend", "Active Standby", "Standby"}
 
 
@@ -45,7 +46,7 @@ def report(message):
 
 async def session(host, key, serial, pin):
     tv = await WebOsClient.create(host, client_key=key, states=[],
-                                  connect_retry_attempts=1, timeout_connect=2)
+                                  connect_retry_attempts=1, timeout_connect=2, ping_interval=30)
     tv._ssl_context = pinned_context(pin)  # bscpylgtv 0.5.5 uses this for its registration socket.
     try:
         await asyncio.wait_for(tv.connect(), 5)
@@ -53,39 +54,57 @@ async def session(host, key, serial, pin):
         if info.get("serialNumber") != serial:
             raise ValueError("Unexpected TV identity")
 
-        standby_events = 0
+        changed = asyncio.Event()
+        generation = 0
+        active = False
 
         async def observe(payload):
-            nonlocal standby_events
-            if payload.get("state") in OFF or payload.get("processing") == "Request Power Off":
-                standby_events += 1
-                if state.get("pending") != "standby":
-                    save(pending="standby")
-                    report("Standby detected. Waiting for power-on.")
+            nonlocal generation, active
+            generation += 1
+            shutting_down = payload.get("processing") == "Request Power Off"
+            active = payload.get("state") == "Active" and not shutting_down
+            if (shutting_down or payload.get("state") in OFF) and state.get("pending") != "standby":
+                save(pending="standby")
+                report("Standby detected. Waiting for power-on.")
+            changed.set()
 
         await asyncio.wait_for(tv.subscribe_power(observe), 5)
+        connection = tv.connect_task
         while tv.is_connected():
-            generation = standby_events
-            power = await asyncio.wait_for(tv.get_power_state(), 5)
-            if generation != standby_events:
-                continue  # A newer standby notification superseded this poll.
-            await observe(power)
-            if power.get("state") == "Active" and power.get("processing") != "Request Power Off":
-                if state.get("pending") == "standby":
-                    app = await asyncio.wait_for(tv.get_current_app(), 5)
-                    if app != DOCK:
-                        await asyncio.wait_for(tv.launch_app(DOCK), 8)
-                        for _ in range(12):
-                            await asyncio.sleep(1)
-                            if await asyncio.wait_for(tv.get_current_app(), 5) == DOCK:
-                                break
-                        else:
-                            raise RuntimeError("Launch not verified")
+            waiter = asyncio.create_task(changed.wait())
+            try:
+                done, _ = await asyncio.wait(
+                    (waiter, connection), timeout=HEALTH_CHECK_SECONDS,
+                    return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                waiter.cancel()
+                await asyncio.gather(waiter, return_exceptions=True)
+            if connection.done():
+                break
+            if not done and not changed.is_set():
+                before = generation
+                power = await asyncio.wait_for(tv.get_power_state(), 5)
+                if before == generation:
+                    await observe(power)
+            changed.clear()
+            if not active:
+                continue
+            if state.get("pending") == "standby":
+                app = await asyncio.wait_for(tv.get_current_app(), 5)
+                if not active:
+                    continue
+                if app != DOCK:
+                    await asyncio.wait_for(tv.launch_app(DOCK), 8)
+                    for _ in range(12):
+                        await asyncio.sleep(1)
+                        if not active or await asyncio.wait_for(tv.get_current_app(), 5) == DOCK:
+                            break
+                    else:
+                        raise RuntimeError("Launch not verified")
+                if active:
                     save(pending=None, launched_at=time.time())
                     report("Verified Ridgeline after standby and power-on.")
-                if not state.get("pending"):
-                    report("Monitoring the paired G1.")
-            await asyncio.sleep(3)
+            report("Monitoring the paired G1.")
     finally:
         if tv.connect_task and not tv.connect_task.done():
             tv.connect_task.cancel()

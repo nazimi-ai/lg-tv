@@ -14,3 +14,5 @@ work/fastcode
 work/paircode
 outputs/tv-baseline/
 outputs/dock-verification/
+
+work/tv-cert.sha256

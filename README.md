@@ -86,6 +86,10 @@ export TV_WIFI="LGwebOSTV.local"
 export TV_WIRED="LGwebOSTV.local"
 python3.11 -m venv work/tv-client
 work/tv-client/bin/pip install 'bscpylgtv==0.5.5' Pillow
+# On a trusted home LAN, use the current IP shown on the physical TV.
+printf "TV IP address: "
+read -r tv_ip
+work/tv-client/bin/python work/power-on/tv_tls.py "$tv_ip" work/tv-cert.sha256
 work/tv-client/bin/python work/read_baseline.py
 ```
 
@@ -95,6 +99,8 @@ Accept the TV’s on-screen pairing request. Check that `outputs/tv-baseline/sys
 work/tv-client/bin/python work/power-on/install.py
 launchctl print "gui/$(id -u)/local.ridgeline.power-on"
 ```
+
+The watcher checks the saved certificate on the authentication connection before sending its pairing key. A changed certificate requires deliberate re-enrollment from a trusted network. This pin applies to the power-on watcher. It opens Ridgeline only after observing standby followed by active power. If the Mac misses standby, reconnecting alone leaves the TV alone.
 
 Run the installer once. It copies the watcher, runtime, and private pairing into your user Library. To verify, put the TV in standby, turn it on, and check that Ridgeline opens. The service writes its result to `~/Library/Application Support/Ridgeline Power On/service.log`. To disable it, run [disable-ridgeline-power-on.command](outputs/disable-ridgeline-power-on.command).
 

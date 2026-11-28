@@ -1,11 +1,15 @@
-import os
+import sys
 import asyncio, json, os
 from pathlib import Path
 from bscpylgtv import WebOsClient
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "power-on"))
+from tv_tls import pinned_context
+
 async def main():
     os.umask(0o077)
     tv = await WebOsClient.create(os.environ.get("TV_WIFI", "LGwebOSTV.local"),key_file_path='work/tv-pairing.sqlite',states=[],timeout_connect=6,connect_retry_attempts=1)
+    tv._ssl_context = pinned_context(Path("work/tv-cert.sha256").read_text().strip())
     await asyncio.wait_for(tv.connect(),85)
     try:
         dest=Path('outputs/tv-baseline')

@@ -1,1 +1,1 @@
-{"id":"local.ridgeline.dock","version":"1.0.4","vendor":"Personal","type":"web","main":"index.html","title":"Ridgeline","icon":"icon.png","resolution":"1920x1080"}
+{"id":"local.ridgeline.dock","version":"1.0.5","vendor":"Personal","type":"web","requiredACG":["application.launcher"],"main":"index.html","title":"Ridgeline","icon":"icon.png","resolution":"1920x1080"}

@@ -62,7 +62,9 @@ ares-install --device ridgeline-g1 "outputs/$package_name"
 ares-launch --device ridgeline-g1 local.ridgeline.dock
 ```
 
-The install command uses the package version from the app manifest. The packager can warn that the manifest omits `requiredACG` and still produce the developer-install package. Check for the generated IPK and the packager’s success message. Once installed, Ridgeline also appears in the LG app list.
+The install command uses the package version from the app manifest. The manifest declares the permission used to open favorites through the webOS Application Manager. [LG access control groups](https://webostv.developer.lge.com/develop/guides/acg-guide)
+
+Once installed, Ridgeline also appears in the LG app list.
 
 To customize the dock, edit [favorites.js](outputs/Ridgeline/favorites.js) and put the corresponding artwork in [icons](outputs/Ridgeline/icons) as `<app-id>.png`. Use launch IDs from the target TV. Increment the version in [appinfo.json](outputs/Ridgeline/appinfo.json), package again, and install the new package over the existing one.
 

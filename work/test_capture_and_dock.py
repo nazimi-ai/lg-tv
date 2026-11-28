@@ -54,7 +54,7 @@ class BackupTests(unittest.IsolatedAsyncioTestCase):
         self.tv.get_software_info.return_value = {"version": "test"}
         self.tv.get_apps_all.return_value = []
         self.tv.get_inputs.return_value = []
-        self.tv.get_system_settings.return_value = {"homePromotion": False}
+        self.tv.get_system_settings.return_value = {"returnValue": True, "settings": dict.fromkeys(read_baseline.HOME_KEYS, False)}
         self.connect = AsyncMock(return_value=self.tv)
         self.image = AsyncMock(return_value=jpeg())
 
@@ -85,6 +85,29 @@ class BackupTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((partial / "inputs.json").is_file())
         self.assertFalse((partial / "screen.jpg").exists())
         self.assertEqual((self.root / "latest").resolve(), first)
+
+    async def test_missing_inventory_cannot_replace_good_backup(self):
+        self.assertTrue(await self.capture())  # Empty lists are valid inventory.
+        good = (self.root / "latest").resolve()
+        self.tv.get_apps_all.return_value = None
+        self.tv.get_inputs.return_value = None
+        self.assertFalse(await self.capture())
+        partial, = [p for p in self.root.iterdir() if p.resolve() != good]
+        manifest = json.loads((partial / "manifest.json").read_text())
+        self.assertEqual(manifest["status"], "partial")
+        for name in ("apps.json", "inputs.json"):
+            self.assertEqual(manifest["files"][name], "failed: ValueError")
+            self.assertFalse((partial / name).exists())
+        self.assertEqual((self.root / "latest").resolve(), good)
+
+    def test_rejects_incomplete_records(self):
+        for name, value in (
+            ("apps.json", {"apps": []}), ("inputs.json", [{}]), ("system.json", {"serialNumber": " "}),
+            ("software.json", {"returnValue": True}),
+            ("home-settings.json", {"settings": {"homePromotion": False}}),
+        ):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                read_baseline.validate_record(name, value)
 
     async def test_connection_failure_creates_no_latest(self):
         self.connect.side_effect = TimeoutError()

@@ -9,6 +9,32 @@ from tv_capture import connect_tv, new_run, read_pin, screenshot
 FILES = ("system.json", "software.json", "apps.json", "inputs.json", "home-settings.json", "screen.jpg")
 
 
+HOME_KEYS = ("homePromotion", "livePlus", "homeAutoLaunch")
+
+
+def validate_record(name, value):
+    if name in ("apps.json", "inputs.json"):
+        if not isinstance(value, list) or not all(
+            isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"].strip()
+            for item in value
+        ):
+            raise ValueError("Expected an inventory of entries with IDs")
+        return
+    if not isinstance(value, dict) or value.get("returnValue") is False:
+        raise ValueError("Invalid TV response")
+    if name == "system.json":
+        serial = value.get("serialNumber")
+        if not isinstance(serial, str) or not serial.strip():
+            raise ValueError("Missing TV identity")
+    elif name == "software.json":
+        if not any(key != "returnValue" and field is not None and field != "" for key, field in value.items()):
+            raise ValueError("Missing software information")
+    elif name == "home-settings.json":
+        settings = value.get("settings", value)
+        if not isinstance(settings, dict) or any(settings.get(key) is None for key in HOME_KEYS):
+            raise ValueError("Incomplete home settings")
+
+
 def manifest(run, status, files):
     temp = run / "manifest.tmp"
     temp.write_text(json.dumps({"status": status, "files": files}, indent=2))
@@ -28,14 +54,16 @@ async def capture(parent, connect, get_image):
         return False
     try:
         reads = (tv.get_system_info, tv.get_software_info, tv.get_apps_all, tv.get_inputs,
-                 lambda: tv.get_system_settings("option", ["homePromotion", "livePlus", "homeAutoLaunch"]),
+                 lambda: tv.get_system_settings("option", list(HOME_KEYS)),
                  lambda: get_image(tv))
         for name, read in zip(FILES, reads):
             try:
                 value = await asyncio.wait_for(read(), 15)
-                if name == "system.json" and not value.get("serialNumber"):
-                    raise ValueError("Missing TV identity")
-                data = value if name == "screen.jpg" else json.dumps(value, indent=2).encode()
+                if name == "screen.jpg":
+                    data = value  # The downloader already decoded and checked the JPEG.
+                else:
+                    validate_record(name, value)
+                    data = json.dumps(value, indent=2).encode()
                 temp = run / (name + ".tmp")
                 temp.write_bytes(data)
                 temp.replace(run / name)

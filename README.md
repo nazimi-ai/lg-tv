@@ -93,7 +93,7 @@ work/tv-client/bin/python work/power-on/tv_tls.py "$tv_ip" work/tv-cert.sha256
 work/tv-client/bin/python work/read_baseline.py
 ```
 
-Accept the TV’s on-screen pairing request. Each invocation prints a fresh directory under `outputs/tv-baseline/`. Check its `manifest.json`, TV identity in `system.json`, and actual screenshot in `screen.jpg`. Failed reads are recorded per file and cause a nonzero exit. Only a fully successful capture updates `outputs/tv-baseline/latest`. A TV may deny the home-settings request while the other files succeed. If you have inspected a partial run and need its system or app inventory for setup, set `TV_BASELINE_DIR` to that specific run. Older flat baseline directories remain readable. The baseline contains inventory and settings data available through the remote API. Keep it private.
+Accept the TV’s on-screen pairing request. Each invocation prints a fresh directory under `outputs/tv-baseline/`. Check its `manifest.json`, TV identity in `system.json`, and actual screenshot in `screen.jpg`. Failed reads are recorded per file and cause a nonzero exit. Missing inventories, entries without IDs, and incomplete settings are recorded as failures. Empty inventory lists are valid. Only a fully successful capture updates `outputs/tv-baseline/latest`. A TV may deny the home-settings request while the other files succeed. If you have inspected a partial run and need its system or app inventory for setup, set `TV_BASELINE_DIR` to that specific run. Older flat baseline directories remain readable. The baseline contains inventory and settings data available through the remote API. Keep it private.
 
 ```sh
 work/tv-client/bin/python work/power-on/install.py
